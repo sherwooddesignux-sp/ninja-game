@@ -1,0 +1,1501 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>OI NINJA BLADE — 影の刃</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="ninja.css" />
+  </head>
+  <body>
+    <div id="wrap">
+      <canvas id="c" width="640" height="360"></canvas>
+      <div id="hud">
+        <div class="hl">
+          <div class="lbl">LIFE</div>
+          <div id="hpw"><div id="hpb"></div></div>
+          <div class="lbl" style="margin-top: 3px">LIVES</div>
+          <div class="val" id="lives">❤ ❤ ❤</div>
+        </div>
+        <div class="hr">
+          <div class="lbl">SCORE</div>
+          <div class="val" id="score">000000</div>
+          <div class="lbl" style="margin-top: 3px">STAGE</div>
+          <div class="val" id="stage-val">1-1</div>
+        </div>
+      </div>
+      <div id="bossbar-wrap">
+        <div id="boss-lbl">⚔ BOSS ⚔</div>
+        <div id="bosshpw"><div id="bosshpb" style="width: 100%"></div></div>
+      </div>
+      <div id="ov">
+        <h1>SHADOW BLADE</h1>
+        <div class="sub">影の刃</div>
+        <div class="info">
+          ← → / A D &nbsp;—&nbsp; MOVE<br />
+          ↑ / W / SPACE &nbsp;—&nbsp; JUMP<br />
+          Z &nbsp;—&nbsp; THROW SHURIKEN<br />
+          X &nbsp;—&nbsp; SWORD SLASH<br /><br />
+          DEFEAT ALL ENEMIES &amp; THE BOSS
+        </div>
+        <button class="btn" onclick="startGame()">▶&nbsp; START GAME</button>
+      </div>
+      <div id="hint">© 1987 SHADOW BLADE CORP — INSERT COIN</div>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const W = 640,
+        H = 360;
+
+      // ═══════════════════════════════════════════════
+      // STAGE THEMES — each stage has unique backdrop
+      // ═══════════════════════════════════════════════
+      const STAGE_THEMES = {
+        1: {
+          name: "FEUDAL VILLAGE",
+          nameJP: "村",
+          skyTop: "#0a001a",
+          skyBot: "#1a0030",
+          groundCol: "#2a1500",
+          groundTop: "#5a3000",
+          platCol: "#3a1a00",
+          platTop: "#7a4000",
+          moonColor: "#fffbd0",
+          moonGlow: "rgba(255,240,180,0.15)",
+          fogColor: "rgba(20,5,40,0.35)",
+          drawBgExtra: drawVillageBG,
+        },
+        2: {
+          name: "BAMBOO FOREST",
+          nameJP: "竹林",
+          skyTop: "#001510",
+          skyBot: "#003322",
+          groundCol: "#1a2a00",
+          groundTop: "#3a5500",
+          platCol: "#1a2a00",
+          platTop: "#4a6600",
+          moonColor: "#e0ffe0",
+          moonGlow: "rgba(100,255,100,0.12)",
+          fogColor: "rgba(0,30,10,0.4)",
+          drawBgExtra: drawBambooForestBG,
+        },
+        3: {
+          name: "MOUNT FUJI",
+          nameJP: "富士山",
+          skyTop: "#000820",
+          skyBot: "#001040",
+          groundCol: "#1a1a2a",
+          groundTop: "#2a2a4a",
+          platCol: "#151525",
+          platTop: "#252545",
+          moonColor: "#d0e8ff",
+          moonGlow: "rgba(100,150,255,0.15)",
+          fogColor: "rgba(0,10,30,0.4)",
+          drawBgExtra: drawFujiBG,
+        },
+        4: {
+          name: "BURNING CASTLE",
+          nameJP: "炎の城",
+          skyTop: "#1a0000",
+          skyBot: "#3a0800",
+          groundCol: "#2a0800",
+          groundTop: "#5a1500",
+          platCol: "#2a0500",
+          platTop: "#6a1000",
+          moonColor: "#ffcc88",
+          moonGlow: "rgba(255,100,0,0.25)",
+          fogColor: "rgba(40,5,0,0.45)",
+          drawBgExtra: drawCastleBG,
+        },
+      };
+
+      const BOSS_DEFS = {
+        1: {
+          name: "ONI WARLORD",
+          nameJP: "鬼",
+          col: "#442200",
+          sashCol: "#aa3300",
+          eyeCol: "#ff4400",
+          hp: 200,
+          spd: 1.2,
+          atk: 18,
+          size: 2.2,
+        },
+        2: {
+          name: "FOREST DEMON",
+          nameJP: "妖",
+          col: "#003311",
+          sashCol: "#007700",
+          eyeCol: "#00ff44",
+          hp: 280,
+          spd: 1.5,
+          atk: 22,
+          size: 2.4,
+        },
+        3: {
+          name: "SHADOW SHOGUN",
+          nameJP: "将",
+          col: "#111133",
+          sashCol: "#3300aa",
+          eyeCol: "#8866ff",
+          hp: 350,
+          spd: 1.3,
+          atk: 25,
+          size: 2.6,
+        },
+        4: {
+          name: "DEMON OVERLORD",
+          nameJP: "魔",
+          col: "#330000",
+          sashCol: "#ff0000",
+          eyeCol: "#ffff00",
+          hp: 450,
+          spd: 1.6,
+          atk: 30,
+          size: 3.0,
+        },
+      };
+
+      // ═══════════════════════════════════════════════
+      // STATE
+      // ═══════════════════════════════════════════════
+      let state = "title";
+      let player, shurikens, enemies, boss, particles;
+      let score, lives, stage, hp, maxHp;
+      let keys = {};
+      let frame = 0;
+      let stageTimer = 0;
+      let flashMsg = "",
+        flashAlpha = 0;
+      let camerX = 0;
+      let levelW = 1920;
+      let bossActive = false;
+      let bossIntro = 0;
+      let allEnemiesDead = false;
+
+      document.addEventListener("keydown", (e) => {
+        keys[e.code] = true;
+        if (["Space", "ArrowUp", "ArrowDown"].includes(e.code))
+          e.preventDefault();
+      });
+      document.addEventListener("keyup", (e) => {
+        keys[e.code] = false;
+      });
+      function pressed(codes) {
+        return codes.some((c) => keys[c]);
+      }
+
+      // ═══════════════════════════════════════════════
+      // PLATFORMS
+      // ═══════════════════════════════════════════════
+      const platforms = [
+        [0, 304, 640, 56],
+        [640, 304, 640, 56],
+        [1280, 304, 640, 56],
+        [120, 232, 107, 16],
+        [307, 205, 107, 16],
+        [493, 219, 93, 16],
+        [680, 232, 120, 16],
+        [867, 205, 107, 16],
+        [1053, 220, 93, 16],
+        [1240, 207, 120, 16],
+        [1427, 227, 107, 16],
+        [1613, 207, 107, 16],
+        [1747, 245, 120, 16],
+        [1853, 225, 107, 16],
+      ];
+
+      function rectHit(a, b) {
+        return (
+          a.x < b.x + b.w &&
+          a.x + a.w > b.x &&
+          a.y < b.y + b.h &&
+          a.y + a.h > b.y
+        );
+      }
+
+      function resolveGround(obj) {
+        obj.onGround = false;
+        for (let p of platforms) {
+          let [px, py, pw, ph] = p;
+          if (
+            obj.x + obj.w > px &&
+            obj.x < px + pw &&
+            obj.y + obj.h > py &&
+            obj.y + obj.h < py + ph + 10 &&
+            obj.vy >= 0
+          ) {
+            obj.y = py - obj.h;
+            obj.vy = 0;
+            obj.onGround = true;
+            break;
+          }
+        }
+        if (obj.y > H + 80) {
+          obj.y = 304 - obj.h;
+          obj.vy = 0;
+          obj.onGround = true;
+          if (obj === player) takeDamage(25);
+        }
+      }
+
+      // ═══════════════════════════════════════════════
+      // INIT
+      // ═══════════════════════════════════════════════
+      function startGame() {
+        document.getElementById("ov").style.display = "none";
+        score = 0;
+        lives = 3;
+        stage = 1;
+        hp = maxHp = 100;
+        loadStage();
+        state = "play";
+        loop();
+      }
+
+      function loadStage() {
+        camerX = 0;
+        shurikens = [];
+        particles = [];
+        bossActive = false;
+        bossIntro = 0;
+        allEnemiesDead = false;
+        boss = null;
+        stageTimer = 0;
+        document.getElementById("bossbar-wrap").style.display = "none";
+
+        player = {
+          x: 80,
+          y: 280,
+          w: 16,
+          h: 24,
+          vx: 0,
+          vy: 0,
+          onGround: false,
+          dir: 1,
+          anim: 0,
+          attackTimer: 0,
+          slashTimer: 0,
+          slashHit: false,
+          invTimer: 0,
+          jumpHeld: false,
+          shurikenCooldown: 0,
+        };
+        hp = maxHp = 100;
+
+        enemies = [];
+        let types = ["grunt", "samurai", "kunoichi"];
+        let count = 3 + stage * 2;
+        for (let i = 0; i < count; i++) {
+          let ex = 220 + i * 120 + Math.random() * 40;
+          let ty = types[i % 3];
+          enemies.push(makeEnemy(ex, 214, ty));
+        }
+      }
+
+      function makeEnemy(x, y, type) {
+        const stats = {
+          grunt: { hp: 30, maxHp: 30, spd: 1.3, atk: 8, w: 16, h: 24 },
+          samurai: { hp: 60, maxHp: 60, spd: 0.9, atk: 15, w: 18, h: 26 },
+          kunoichi: { hp: 25, maxHp: 25, spd: 1.8, atk: 6, w: 14, h: 22 },
+        };
+        let s = stats[type];
+        return {
+          x,
+          y: y - s.h,
+          w: s.w,
+          h: s.h,
+          vx: s.spd,
+          vy: 0,
+          onGround: false,
+          hp: s.hp,
+          maxHp: s.maxHp,
+          spd: s.spd,
+          atk: s.atk,
+          type,
+          dir: -1,
+          anim: 0,
+          attackCooldown: 60,
+          dead: false,
+          deathTimer: 0,
+          throwCooldown: type === "kunoichi" ? 120 : 9999,
+        };
+      }
+
+      function spawnBoss() {
+        bossActive = true;
+        bossIntro = 120;
+        let bd = BOSS_DEFS[stage] || BOSS_DEFS[4];
+        let bw = Math.floor(20 * bd.size),
+          bh = Math.floor(36 * bd.size);
+        boss = {
+          x: levelW - 200,
+          y: 304 - bh,
+          w: bw,
+          h: bh,
+          vx: -1,
+          vy: 0,
+          onGround: false,
+          hp: bd.hp,
+          maxHp: bd.hp,
+          def: bd,
+          dir: -1,
+          anim: 0,
+          attackCooldown: 80,
+          phase: 1,
+          dead: false,
+          deathTimer: 0,
+          jumpTimer: 0,
+          slamTimer: 0,
+          slamActive: false,
+        };
+        showMsg("⚔ " + bd.name + " ⚔");
+        document.getElementById("bossbar-wrap").style.display = "flex";
+        document.getElementById("boss-lbl").textContent =
+          "⚔ " + bd.name + " " + bd.nameJP + " ⚔";
+      }
+
+      // ═══════════════════════════════════════════════
+      // MESSAGES / DAMAGE
+      // ═══════════════════════════════════════════════
+      function showMsg(txt) {
+        flashMsg = txt;
+        flashAlpha = 1.5;
+      }
+
+      function takeDamage(amt) {
+        if (player.invTimer > 0) return;
+        hp = Math.max(0, hp - amt);
+        player.invTimer = 90;
+        spawnParticles(player.x + 8, player.y + 8, "#c00", 7);
+        if (hp <= 0) playerDied();
+      }
+
+      function playerDied() {
+        lives--;
+        spawnParticles(player.x + 8, player.y + 12, "#c00", 16);
+        if (lives <= 0) {
+          state = "gameover";
+          showOverlay(
+            "GAME OVER",
+            "SCORE: " + score.toString().padStart(6, "0"),
+          );
+        } else {
+          hp = maxHp;
+          player.x = 80;
+          player.y = 280;
+          player.vx = 0;
+          player.vy = 0;
+          camerX = 0;
+          showMsg("CONTINUE!");
+        }
+      }
+
+      function showOverlay(title, sub) {
+        const ov = document.getElementById("ov");
+        ov.style.display = "flex";
+        ov.innerHTML = `
+    <h1>${title}</h1>
+    <div class="sub">${sub}</div>
+    <button class="btn" onclick="startGame()">▶&nbsp; PLAY AGAIN</button>`;
+      }
+
+      function spawnParticles(x, y, color, n) {
+        for (let i = 0; i < n; i++) {
+          particles.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 4,
+            vy: (Math.random() - 1) * 4,
+            color,
+            life: 35 + Math.random() * 20,
+            maxLife: 55,
+            size: 2 + Math.random() * 3,
+          });
+        }
+      }
+
+      // ═══════════════════════════════════════════════
+      // BACKGROUND DRAWING — stage themed
+      // ═══════════════════════════════════════════════
+      function getTheme() {
+        return STAGE_THEMES[Math.min(stage, 4)];
+      }
+
+      function drawSky() {
+        let t = getTheme();
+        let grd = ctx.createLinearGradient(0, 0, 0, H);
+        grd.addColorStop(0, t.skyTop);
+        grd.addColorStop(1, t.skyBot);
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      function drawMoon() {
+        let t = getTheme();
+        ctx.save();
+        ctx.shadowColor = t.moonGlow;
+        ctx.shadowBlur = 30;
+        ctx.fillStyle = t.moonColor;
+        ctx.beginPath();
+        ctx.arc(W - 65, 38, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(0,0,0,0.15)";
+        ctx.beginPath();
+        ctx.arc(W - 59, 34, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawStars() {
+        ctx.fillStyle = "rgba(255,255,255,0.5)";
+        for (let i = 0; i < 60; i++) {
+          let sx = (i * 173.1 + frame * 0.02) % W;
+          let sy = (i * 89.7) % 120;
+          ctx.fillRect(sx, sy, i % 4 === 0 ? 1.5 : 1, i % 4 === 0 ? 1.5 : 1);
+        }
+      }
+
+      // Stage 1: Feudal Village — rooftops, torii gate
+      function drawVillageBG() {
+        let cx = -camerX * 0.18;
+        // Distant pagoda
+        ctx.fillStyle = "#1a0820";
+        let pgx = 280 + ((cx * 0.5) % 200);
+        drawPagoda(pgx, 130, 40, 4);
+
+        // Village houses
+        ctx.fillStyle = "#110614";
+        for (let i = 0; i < 8; i++) {
+          let bx = ((i * 110 + cx) % 900) - 60;
+          let bh = 28 + ((i * 41) % 30);
+          ctx.fillRect(bx, H - 56 - bh, 70, bh);
+          // Slanted roof
+          ctx.fillStyle = "#1e0c28";
+          ctx.beginPath();
+          ctx.moveTo(bx - 6, H - 56 - bh);
+          ctx.lineTo(bx + 35, H - 56 - bh - 12);
+          ctx.lineTo(bx + 76, H - 56 - bh);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#110614";
+          // paper lantern
+          ctx.fillStyle = "rgba(255,150,50,0.4)";
+          ctx.beginPath();
+          ctx.arc(bx + 35, H - 56 - bh - 8, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Torii gate
+        let tx = 400 + ((cx * 0.3) % 600);
+        drawTorii(tx, 155, "#8B1A00");
+      }
+
+      function drawPagoda(x, y, w, floors) {
+        for (let f = 0; f < floors; f++) {
+          let fw = w - f * (w / (floors + 2));
+          let fh = 14;
+          let fy = y + f * fh;
+          ctx.fillStyle = "#1a0828";
+          ctx.fillRect(x - fw / 2, fy, fw, fh);
+          ctx.fillStyle = "#280a38";
+          ctx.fillRect(x - fw / 2 - 4, fy - 4, fw + 8, 5);
+        }
+        ctx.fillStyle = "#200a30";
+        ctx.fillRect(x - 2, y - floors * 3, 4, floors * 3);
+      }
+
+      function drawTorii(x, y, col) {
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, 5, 50);
+        ctx.fillRect(x + 40, y, 5, 50);
+        ctx.fillRect(x - 5, y, 55, 5);
+        ctx.fillRect(x + 2, y + 8, 41, 4);
+      }
+
+      // Stage 2: Bamboo Forest
+      function drawBambooForestBG() {
+        let cx = -camerX * 0.15;
+        // Fog layers
+        ctx.fillStyle = "rgba(0,40,15,0.3)";
+        ctx.fillRect(0, 150, W, 120);
+
+        // Bamboo stalks — many layers
+        for (let layer = 0; layer < 3; layer++) {
+          let alpha = [0.2, 0.35, 0.55][layer];
+          let spd = [0.05, 0.12, 0.2][layer];
+          ctx.fillStyle = `rgba(20,${60 + layer * 30},10,${alpha})`;
+          for (let i = 0; i < 25; i++) {
+            let bx = ((i * 50 + layer * 17 + cx * spd) % 520) - 20;
+            let bh = 100 + ((i * 37) % 80);
+            ctx.fillRect(bx, H - 56 - bh, 6, bh + 56);
+            // nodes
+            ctx.fillStyle = `rgba(10,${40 + layer * 20},5,${alpha})`;
+            for (let n = 0; n < 4; n++)
+              ctx.fillRect(bx - 1, H - 56 - bh + n * 28, 8, 3);
+            ctx.fillStyle = `rgba(20,${60 + layer * 30},10,${alpha})`;
+            // leaves
+            ctx.fillStyle = `rgba(30,${80 + layer * 20},20,${alpha + 0.1})`;
+            ctx.beginPath();
+            ctx.ellipse(bx + 3, H - 56 - bh + 5, 12, 4, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Fireflies
+        for (let i = 0; i < 12; i++) {
+          let fx = (i * 97 + frame * 0.3 + Math.sin(frame * 0.05 + i) * 20) % W;
+          let fy =
+            120 +
+            ((i * 53 + frame * 0.15) % 80) +
+            Math.sin(frame * 0.04 + i * 2) * 6;
+          let a = 0.4 + Math.sin(frame * 0.08 + i) * 0.4;
+          ctx.fillStyle = `rgba(150,255,100,${a})`;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(100,255,50,${a * 0.3})`;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Stage 3: Mount Fuji
+      function drawFujiBG() {
+        let cx = -camerX * 0.08;
+        // Fuji silhouette
+        ctx.fillStyle = "#0a0f1e";
+        ctx.beginPath();
+        ctx.moveTo(-20 + cx * 0.3, H - 56);
+        ctx.lineTo(180 + cx * 0.3, 60);
+        ctx.lineTo(280 + cx * 0.3, 60);
+        ctx.lineTo(520 + cx * 0.3, H - 56);
+        ctx.closePath();
+        ctx.fill();
+        // snow cap
+        ctx.fillStyle = "#c8d8f8";
+        ctx.beginPath();
+        ctx.moveTo(180 + cx * 0.3, 60);
+        ctx.lineTo(195 + cx * 0.3, 85);
+        ctx.lineTo(265 + cx * 0.3, 85);
+        ctx.lineTo(280 + cx * 0.3, 60);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cherry blossom trees
+        for (let i = 0; i < 6; i++) {
+          let tx = ((i * 140 + cx * 0.2) % 700) - 40;
+          let ty = H - 56;
+          ctx.fillStyle = "#1a0a1a";
+          ctx.fillRect(tx + 6, ty - 35, 4, 36);
+          // Blossom cloud
+          ctx.fillStyle = "rgba(200,80,120,0.5)";
+          for (let b = 0; b < 5; b++) {
+            let bx = tx + 8 + Math.cos(b * 1.3) * 12;
+            let by = ty - 36 + Math.sin(b * 1.3) * 8;
+            ctx.beginPath();
+            ctx.arc(bx, by, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Falling petals
+          for (let p = 0; p < 3; p++) {
+            let px = tx + p * 15 + ((frame * 0.5 + i * 20) % 40);
+            let py = ty - 30 + ((frame * 0.8 + p * 20 + i * 10) % 60);
+            ctx.fillStyle = "rgba(255,150,180,0.6)";
+            ctx.beginPath();
+            ctx.arc(px, py, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Clouds
+        ctx.fillStyle = "rgba(140,160,220,0.15)";
+        for (let i = 0; i < 4; i++) {
+          let clx = ((i * 200 + cx * 0.1 + frame * 0.2) % 550) - 50;
+          let cly = 60 + i * 15;
+          for (let c = 0; c < 3; c++) {
+            ctx.beginPath();
+            ctx.arc(clx + c * 25, cly, 18 - c * 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Stage 4: Burning Castle
+      function drawCastleBG() {
+        let cx = -camerX * 0.15;
+
+        // Fire glow at horizon
+        let fg = ctx.createLinearGradient(0, 140, 0, H - 56);
+        fg.addColorStop(0, "rgba(0,0,0,0)");
+        fg.addColorStop(1, "rgba(255,60,0,0.25)");
+        ctx.fillStyle = fg;
+        ctx.fillRect(0, 140, W, H - 56);
+
+        // Castle silhouette
+        ctx.fillStyle = "#1a0500";
+        let castX = 100 + cx * 0.12;
+        // Main tower
+        ctx.fillRect(castX + 20, 60, 80, H - 56 - 60);
+        ctx.fillRect(castX, 80, 120, H - 56 - 80);
+        // Battlements
+        for (let b = 0; b < 6; b++) ctx.fillRect(castX + b * 20, 60, 12, 14);
+        for (let b = 0; b < 4; b++)
+          ctx.fillRect(castX + 20 + b * 20, 75, 12, 10);
+        // Side towers
+        ctx.fillRect(castX - 15, 100, 30, H - 56 - 100);
+        ctx.fillRect(castX + 105, 100, 30, H - 56 - 100);
+        ctx.fillRect(castX - 18, 95, 36, 10);
+        ctx.fillRect(castX + 102, 95, 36, 10);
+
+        // Fire effects
+        for (let i = 0; i < 20; i++) {
+          let fx = ((i * 70 + cx * 0.4) % 600) - 20;
+          let fbase = H - 56;
+          let fh = 15 + ((i * 37) % 25);
+          let flicker = Math.sin(frame * 0.15 + i * 0.7) * 4;
+          let a = 0.5 + Math.sin(frame * 0.1 + i) * 0.3;
+          ctx.fillStyle = `rgba(255,${60 + ((i * 17) % 80)},0,${a * 0.6})`;
+          ctx.beginPath();
+          ctx.moveTo(fx, fbase);
+          ctx.quadraticCurveTo(
+            fx + 5 + flicker,
+            fbase - fh * 0.5,
+            fx + 8,
+            fbase - fh,
+          );
+          ctx.quadraticCurveTo(
+            fx + 12 - flicker,
+            fbase - fh * 0.5,
+            fx + 16,
+            fbase,
+          );
+          ctx.fill();
+        }
+
+        // Embers
+        for (let i = 0; i < 30; i++) {
+          let ex = (i * 63 + frame * 0.6) % W;
+          let ey = ((i * 41 + frame * 0.4) % 120) + H - 180;
+          let a = 0.3 + Math.sin(frame * 0.05 + i) * 0.3;
+          ctx.fillStyle = `rgba(255,150,0,${a})`;
+          ctx.fillRect(ex, ey, 1, 1);
+        }
+      }
+
+      // ═══════════════════════════════════════════════
+      // DRAW PLATFORMS
+      // ═══════════════════════════════════════════════
+      function drawPlatforms() {
+        let t = getTheme();
+        for (let p of platforms) {
+          let [px, py, pw, ph] = p;
+          let sx = px - camerX;
+          if (sx + pw < 0 || sx > W) continue;
+          ctx.fillStyle = ph > 20 ? t.groundCol : t.platCol;
+          ctx.fillRect(sx, py, pw, ph);
+          ctx.fillStyle = ph > 20 ? t.groundTop : t.platTop;
+          ctx.fillRect(sx, py, pw, 4);
+          if (ph > 20) {
+            ctx.fillStyle = "rgba(0,0,0,0.2)";
+            for (let bx = 0; bx < pw; bx += 24)
+              ctx.fillRect(sx + bx, py + 4, 1, ph);
+            for (let by = py + 4; by < py + ph; by += 8)
+              ctx.fillRect(sx, by, pw, 1);
+          }
+        }
+      }
+
+      // ═══════════════════════════════════════════════
+      // DRAW NINJA (PLAYER — RED)
+      // ═══════════════════════════════════════════════
+      function drawNinja(p) {
+        let sx = p.x - camerX;
+        if (p.invTimer > 0 && Math.floor(p.invTimer / 4) % 2 === 0) return;
+
+        ctx.save();
+        ctx.translate(sx + 8, p.y + 12);
+        if (p.dir < 0) ctx.scale(-1, 1);
+
+        // Legs animated
+        let lOff = Math.abs(Math.sin(p.anim * 0.35)) * 4;
+        ctx.fillStyle = "#880000";
+        ctx.fillRect(-5, 4, 5, 8 + lOff);
+        ctx.fillRect(1, 4, 5, 8 - lOff);
+
+        // Torso (red gi)
+        ctx.fillStyle = "#cc0000";
+        ctx.fillRect(-6, -10, 12, 15);
+
+        // Dark armour trim
+        ctx.fillStyle = "#661100";
+        ctx.fillRect(-6, -10, 12, 3);
+        ctx.fillRect(-6, 2, 12, 3);
+
+        // Sash (black)
+        ctx.fillStyle = "#111";
+        ctx.fillRect(-7, -1, 14, 4);
+
+        // Head/mask
+        ctx.fillStyle = "#cc0000";
+        ctx.fillRect(-5, -20, 10, 12);
+        // mask trim
+        ctx.fillStyle = "#880000";
+        ctx.fillRect(-5, -20, 10, 3);
+        ctx.fillRect(-5, -11, 10, 2);
+
+        // Glowing eye
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(1, -17, 5, 3);
+        ctx.fillStyle = "#ff2200";
+        ctx.fillRect(2, -17, 4, 2);
+        // eye glow
+        ctx.shadowColor = "#ff0000";
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = "rgba(255,0,0,0.4)";
+        ctx.fillRect(-1, -18, 8, 5);
+        ctx.shadowBlur = 0;
+
+        // Sword
+        if (p.slashTimer > 0) {
+          ctx.fillStyle = "#c8e8ff";
+          ctx.fillRect(4, -22, 3, 32);
+          ctx.strokeStyle = "rgba(150,210,255,0.6)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 22, -Math.PI / 2.5, Math.PI / 2.5);
+          ctx.stroke();
+          // slash sparks
+          ctx.fillStyle = "rgba(200,220,255,0.8)";
+          for (let i = 0; i < 3; i++) {
+            ctx.fillRect(10 + i * 5, -5 + i * 3, 2, 2);
+          }
+        } else {
+          ctx.fillStyle = "#6699aa";
+          ctx.fillRect(7, -18, 2, 22);
+        }
+
+        ctx.restore();
+      }
+
+      // ═══════════════════════════════════════════════
+      // DRAW ENEMY — 3 types, distinct colors
+      // ═══════════════════════════════════════════════
+      const ENEMY_STYLES = {
+        grunt: {
+          body: "#334466",
+          sash: "#2255aa",
+          eye: "#88aaff",
+          weapon: "#556677",
+          label: "GRUNT",
+        },
+        samurai: {
+          body: "#663322",
+          sash: "#cc8800",
+          eye: "#ffcc00",
+          weapon: "#ccaa44",
+          label: "SAMURAI",
+        },
+        kunoichi: {
+          body: "#331144",
+          sash: "#aa0077",
+          eye: "#ff44cc",
+          weapon: "#aa66bb",
+          label: "KUNOICHI",
+        },
+      };
+
+      function drawEnemy(e) {
+        if (e.dead && e.deathTimer <= 0) return;
+        let sx = e.x - camerX;
+        if (sx + e.w < 0 || sx > W) return;
+        let st = ENEMY_STYLES[e.type];
+
+        ctx.save();
+        ctx.translate(sx + e.w / 2, e.y + e.h * 0.5);
+        if (e.dir > 0) ctx.scale(-1, 1);
+        ctx.globalAlpha = e.dead ? e.deathTimer / 30 : 1;
+
+        let hw = e.w / 2,
+          hh = e.h / 2;
+
+        // Legs
+        let lOff = Math.abs(Math.sin(e.anim * 0.35)) * 3;
+        ctx.fillStyle = st.body;
+        ctx.fillRect(-hw + 1, hh - 10, hw - 1, 10 + lOff);
+        ctx.fillRect(1, hh - 10, hw - 1, 10 - lOff);
+
+        // Body
+        ctx.fillStyle = st.body;
+        ctx.fillRect(-hw, -hh + 4, e.w, hh * 1.1);
+
+        // Sash
+        ctx.fillStyle = st.sash;
+        ctx.fillRect(-hw, -2, e.w, 4);
+
+        // Head
+        ctx.fillStyle = st.body;
+        ctx.fillRect(-hw + 1, -hh - 10, e.w - 2, 12);
+
+        // Eye slit
+        ctx.fillStyle = st.eye;
+        ctx.fillRect(1, -hh - 6, hw - 1, 2);
+        ctx.shadowColor = st.eye;
+        ctx.shadowBlur = 4;
+        ctx.fillRect(1, -hh - 6, hw - 1, 2);
+        ctx.shadowBlur = 0;
+
+        // Weapon by type
+        ctx.fillStyle = st.weapon;
+        if (e.type === "samurai") {
+          ctx.fillRect(hw + 1, -hh - 2, 3, e.h * 0.7); // long katana
+        } else if (e.type === "kunoichi") {
+          // dual daggers
+          ctx.fillRect(hw, -hh, 2, 12);
+          ctx.fillRect(-hw - 2, -hh, 2, 12);
+        } else {
+          ctx.fillRect(hw, -hh, 2, e.h * 0.5); // short sword
+        }
+
+        // Kunoichi scarf
+        if (e.type === "kunoichi") {
+          ctx.fillStyle = st.sash;
+          ctx.fillRect(-hw + 1, -hh - 12, e.w - 2, 3);
+          ctx.fillRect(hw - 3, -hh - 10, 3, 8);
+        }
+
+        // HP bar
+        if (!e.dead) {
+          ctx.fillStyle = "#200";
+          ctx.fillRect(-hw, -hh - 16, e.w, 3);
+          ctx.fillStyle = st.eye;
+          ctx.fillRect(-hw, -hh - 16, e.w * (e.hp / e.maxHp), 3);
+        }
+
+        ctx.restore();
+      }
+
+      // ═══════════════════════════════════════════════
+      // DRAW BOSS — large, menacing
+      // ═══════════════════════════════════════════════
+      function drawBoss() {
+        if (!boss || !bossActive) return;
+        if (boss.dead && boss.deathTimer <= 0) return;
+        let sx = boss.x - camerX;
+        if (sx + boss.w < -20 || sx > W + 20) return;
+        let bd = boss.def;
+
+        ctx.save();
+        ctx.translate(sx + boss.w / 2, boss.y + boss.h * 0.5);
+        if (boss.dir > 0) ctx.scale(-1, 1);
+        ctx.globalAlpha = boss.dead ? boss.deathTimer / 60 : 1;
+
+        let hw = boss.w / 2,
+          hh = boss.h / 2;
+        let sz = bd.size;
+
+        // Ground shadow
+        if (!boss.dead) {
+          ctx.fillStyle = "rgba(0,0,0,0.4)";
+          ctx.beginPath();
+          ctx.ellipse(0, hh + 2, hw * 0.9, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Legs
+        let lOff = Math.abs(Math.sin(boss.anim * 0.25)) * 5;
+        ctx.fillStyle = bd.col;
+        ctx.fillRect(-hw + 2, hh - 18, hw - 2, 18 + lOff);
+        ctx.fillRect(2, hh - 18, hw - 2, 18 - lOff);
+
+        // Body — big and wide
+        ctx.fillStyle = bd.col;
+        ctx.fillRect(-hw, -hh + 8, boss.w, hh * 1.1);
+
+        // Armour plates
+        ctx.fillStyle = bd.sashCol;
+        ctx.fillRect(-hw, -8, boss.w, 12);
+        ctx.fillRect(-hw, -hh + 8, boss.w, 6);
+
+        // Shoulder pads
+        ctx.fillStyle = bd.sashCol;
+        ctx.fillRect(-hw - 6, -hh + 8, 10, 14);
+        ctx.fillRect(hw - 4, -hh + 8, 10, 14);
+
+        // Head
+        ctx.fillStyle = bd.col;
+        ctx.fillRect(-hw + 2, -hh - 20, boss.w - 4, 24);
+
+        // Horns (oni style)
+        ctx.fillStyle = bd.sashCol;
+        ctx.fillRect(-hw + 4, -hh - 30, 6, 14);
+        ctx.fillRect(hw - 10, -hh - 30, 6, 14);
+
+        // Eyes — glowing
+        ctx.fillStyle = bd.eyeCol;
+        ctx.shadowColor = bd.eyeCol;
+        ctx.shadowBlur = 12;
+        ctx.fillRect(-hw + 6, -hh - 14, hw - 4, 4);
+        ctx.fillRect(4, -hh - 14, hw - 6, 4);
+        ctx.shadowBlur = 0;
+
+        // Teeth
+        ctx.fillStyle = "#fff";
+        for (let t = 0; t < 4; t++) {
+          ctx.fillRect(-hw + 6 + t * 8, -hh - 4, 4, 6);
+        }
+
+        // Boss weapon
+        ctx.fillStyle = bd.sashCol;
+        if (boss.slamActive) {
+          // Slam — weapon horizontal
+          ctx.fillRect(hw, -hh + 4, boss.w * 0.8, 6);
+          ctx.shadowColor = bd.eyeCol;
+          ctx.shadowBlur = 8;
+          ctx.fillStyle = bd.eyeCol;
+          ctx.fillRect(hw + boss.w * 0.6, -hh + 2, boss.w * 0.3, 10);
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.fillRect(hw + 2, -hh, 6, boss.h * 0.8);
+        }
+
+        // Health bar (boss has its own HTML bar, but draw name above)
+        if (!boss.dead) {
+          ctx.fillStyle = "rgba(0,0,0,0.6)";
+          ctx.fillRect(-hw, -hh - 35, boss.w, 9);
+          ctx.fillStyle = bd.eyeCol;
+          ctx.fillRect(-hw, -hh - 35, boss.w * (boss.hp / boss.maxHp), 9);
+        }
+
+        // Phase 2 aura (below 50% hp)
+        if (boss.phase === 2 && !boss.dead) {
+          let pulsA = 0.15 + Math.sin(frame * 0.12) * 0.1;
+          ctx.fillStyle = `rgba(${bd.eyeCol.slice(1, 3) || 255},0,0,${pulsA})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, hw * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // ═══════════════════════════════════════════════
+      // DRAW SHURIKEN
+      // ═══════════════════════════════════════════════
+      function drawShuriken(s) {
+        let sx = s.x - camerX;
+        ctx.save();
+        ctx.translate(sx, s.y);
+        ctx.rotate(frame * 0.5 * s.dir);
+        ctx.fillStyle = "#cccccc";
+        for (let i = 0; i < 4; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI) / 2);
+          ctx.beginPath();
+          ctx.moveTo(0, -7);
+          ctx.lineTo(2, -2);
+          ctx.lineTo(0, 0);
+          ctx.lineTo(-2, -2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = "#888";
+        ctx.beginPath();
+        ctx.arc(0, 0, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // ═══════════════════════════════════════════════
+      // PARTICLES
+      // ═══════════════════════════════════════════════
+      function drawParticles() {
+        for (let p of particles) {
+          ctx.globalAlpha = p.life / p.maxLife;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(
+            p.x - camerX - p.size / 2,
+            p.y - p.size / 2,
+            p.size,
+            p.size,
+          );
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // ═══════════════════════════════════════════════
+      // UPDATE
+      // ═══════════════════════════════════════════════
+      function update() {
+        frame++;
+        if (state !== "play") return;
+        updatePlayer();
+        updateShurikens();
+        if (bossActive) updateBoss();
+        else updateEnemies();
+        updateParticles();
+
+        // Camera
+        let targetCam = player.x - W / 3;
+        targetCam = Math.max(0, Math.min(levelW - W, targetCam));
+        camerX += (targetCam - camerX) * 0.08;
+
+        // HUD
+        document.getElementById("hpb").style.width = (hp / maxHp) * 100 + "%";
+        document.getElementById("score").textContent = score
+          .toString()
+          .padStart(6, "0");
+        document.getElementById("lives").textContent = "❤ "
+          .repeat(Math.max(0, lives))
+          .trim();
+        document.getElementById("stage-val").textContent = stage + "-1";
+        if (boss && bossActive && !boss.dead) {
+          document.getElementById("bosshpb").style.width =
+            (boss.hp / boss.maxHp) * 100 + "%";
+        }
+
+        if (flashAlpha > 0) flashAlpha -= 0.018;
+
+        // Check all enemies dead -> spawn boss
+        if (
+          !bossActive &&
+          !allEnemiesDead &&
+          enemies.every((e) => e.dead && e.deathTimer <= 0)
+        ) {
+          allEnemiesDead = true;
+          setTimeout(spawnBoss, 1500);
+          showMsg("SURVIVE!");
+        }
+
+        // Boss intro countdown
+        if (bossIntro > 0) bossIntro--;
+
+        // Boss dead -> stage clear
+        if (bossActive && boss && boss.dead && boss.deathTimer <= 0) {
+          stageTimer++;
+          if (stageTimer === 1) {
+            showMsg("STAGE CLEAR! +2000");
+            score += 2000;
+          }
+          if (stageTimer > 150) {
+            stage++;
+            stageTimer = 0;
+            if (stage > 4) {
+              showOverlay(
+                "YOU WIN!",
+                "FINAL SCORE: " + score.toString().padStart(6, "0"),
+              );
+              state = "win";
+            } else {
+              loadStage();
+            }
+          }
+        }
+      }
+
+      function updatePlayer() {
+        const p = player;
+        let spd = 2.2;
+        if (pressed(["ArrowLeft", "KeyA"])) {
+          p.vx = -spd;
+          p.dir = -1;
+        } else if (pressed(["ArrowRight", "KeyD"])) {
+          p.vx = spd;
+          p.dir = 1;
+        } else p.vx *= 0.7;
+
+        if (
+          pressed(["ArrowUp", "KeyW", "Space"]) &&
+          p.onGround &&
+          !p.jumpHeld
+        ) {
+          p.vy = -6.5;
+          p.jumpHeld = true;
+        }
+        if (!pressed(["ArrowUp", "KeyW", "Space"])) p.jumpHeld = false;
+
+        p.shurikenCooldown = Math.max(0, p.shurikenCooldown - 1);
+        if (pressed(["KeyZ"]) && p.shurikenCooldown <= 0) {
+          shurikens.push({
+            x: p.x + 8,
+            y: p.y + 8,
+            vx: 7.5 * p.dir,
+            dir: p.dir,
+            life: 65,
+            fromPlayer: true,
+          });
+          p.shurikenCooldown = 16;
+          spawnParticles(p.x + (p.dir > 0 ? 16 : 0), p.y + 8, "#aaaaaa", 3);
+        }
+
+        p.slashTimer = Math.max(0, p.slashTimer - 1);
+        p.attackTimer = Math.max(0, p.attackTimer - 1);
+        if (pressed(["KeyX"]) && p.attackTimer <= 0) {
+          p.slashTimer = 14;
+          p.attackTimer = 20;
+          p.slashHit = false;
+          spawnParticles(p.x + (p.dir > 0 ? 22 : 0), p.y + 6, "#88ccff", 5);
+        }
+
+        // Slash hits
+        if (p.slashTimer > 6 && !p.slashHit) {
+          let hitX = p.dir > 0 ? p.x + 12 : p.x - 24;
+          let hb = { x: hitX, y: p.y, w: 26, h: 22 };
+          let hitSomething = false;
+          for (let e of enemies) {
+            if (!e.dead && rectHit(hb, e)) {
+              e.hp -= 40;
+              spawnParticles(e.x + e.w / 2, e.y + 8, "#c00", 8);
+              score += 100;
+              if (e.hp <= 0) {
+                e.dead = true;
+                e.deathTimer = 30;
+                score += 200;
+                showMsg("+300");
+              }
+              hitSomething = true;
+            }
+          }
+          if (boss && bossActive && !boss.dead && rectHit(hb, boss)) {
+            boss.hp -= 30;
+            spawnParticles(boss.x + boss.w / 2, boss.y + 10, "#c00", 10);
+            score += 200;
+            if (boss.hp <= 0) {
+              boss.dead = true;
+              boss.deathTimer = 60;
+              score += 1000;
+              showMsg("BOSS DEFEATED!");
+            }
+            hitSomething = true;
+          }
+          if (hitSomething) p.slashHit = true;
+        }
+
+        p.vy += 0.4;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.x = Math.max(0, Math.min(levelW - p.w, p.x));
+        resolveGround(p);
+        if (Math.abs(p.vx) > 0.5) p.anim++;
+        if (p.invTimer > 0) p.invTimer--;
+      }
+
+      function updateShurikens() {
+        for (let i = shurikens.length - 1; i >= 0; i--) {
+          let s = shurikens[i];
+          s.x += s.vx;
+          s.life--;
+          if (s.life <= 0) {
+            shurikens.splice(i, 1);
+            continue;
+          }
+          let hit = false;
+          if (s.fromPlayer) {
+            for (let e of enemies) {
+              if (
+                !e.dead &&
+                rectHit({ x: s.x - 5, y: s.y - 5, w: 10, h: 10 }, e)
+              ) {
+                e.hp -= 22;
+                spawnParticles(e.x + e.w / 2, e.y + 8, "#c00", 5);
+                score += 50;
+                if (e.hp <= 0) {
+                  e.dead = true;
+                  e.deathTimer = 30;
+                  score += 150;
+                  showMsg("+200");
+                }
+                hit = true;
+                break;
+              }
+            }
+            if (
+              boss &&
+              bossActive &&
+              !boss.dead &&
+              rectHit({ x: s.x - 5, y: s.y - 5, w: 10, h: 10 }, boss)
+            ) {
+              boss.hp -= 15;
+              spawnParticles(boss.x + boss.w / 2, boss.y + 8, "#c00", 7);
+              score += 100;
+              if (boss.hp <= 0) {
+                boss.dead = true;
+                boss.deathTimer = 60;
+                score += 1000;
+                showMsg("BOSS DEFEATED!");
+              }
+              hit = true;
+            }
+          } else {
+            // Enemy projectile
+            if (
+              rectHit(
+                { x: s.x - 4, y: s.y - 4, w: 8, h: 8 },
+                { x: player.x, y: player.y, w: player.w, h: player.h },
+              )
+            ) {
+              takeDamage(12);
+              hit = true;
+            }
+          }
+          for (let p of platforms) {
+            let [px, py, pw, ph] = p;
+            if (s.x > px && s.x < px + pw && s.y > py && s.y < py + ph) {
+              hit = true;
+              spawnParticles(s.x, s.y, "#888", 2);
+              break;
+            }
+          }
+          if (hit) shurikens.splice(i, 1);
+        }
+      }
+
+      function updateEnemies() {
+        for (let e of enemies) {
+          if (e.dead) {
+            e.deathTimer = Math.max(0, e.deathTimer - 1);
+            continue;
+          }
+          let dist = player.x - (e.x + e.w / 2);
+          let absDist = Math.abs(dist);
+
+          if (absDist < 180) {
+            e.dir = dist > 0 ? 1 : -1;
+            e.vx = e.dir * e.spd * 1.4;
+          } else {
+            e.vx = e.dir * e.spd * 0.6;
+          }
+
+          e.x += e.vx;
+          e.vy += 0.4;
+          e.y += e.vy;
+          resolveGround(e);
+          e.x = Math.max(0, Math.min(levelW - e.w, e.x));
+          if (e.x <= 0 || e.x >= levelW - e.w) e.dir *= -1;
+          e.anim++;
+
+          // Melee attack
+          if (absDist < 22 && Math.abs(player.y - e.y) < 22) {
+            e.attackCooldown--;
+            if (e.attackCooldown <= 0) {
+              takeDamage(e.atk);
+              e.attackCooldown = 55;
+            }
+          }
+
+          // Kunoichi throws shurikens
+          if (e.type === "kunoichi") {
+            e.throwCooldown--;
+            if (e.throwCooldown <= 0 && absDist < 200) {
+              shurikens.push({
+                x: e.x + e.w / 2,
+                y: e.y + 6,
+                vx: player.x > e.x ? 5 : -5,
+                dir: 1,
+                life: 55,
+                fromPlayer: false,
+              });
+              e.throwCooldown = 90 + Math.random() * 40;
+            }
+          }
+        }
+      }
+
+      function updateBoss() {
+        if (!boss) return;
+        if (boss.dead) {
+          boss.deathTimer = Math.max(0, boss.deathTimer - 1);
+          return;
+        }
+        if (bossIntro > 0) return;
+
+        let bd = boss.def;
+        let dist = player.x - (boss.x + boss.w / 2);
+        let absDist = Math.abs(dist);
+
+        // Phase 2 below 50%
+        if (boss.hp < boss.maxHp * 0.5 && boss.phase === 1) {
+          boss.phase = 2;
+          showMsg("⚠ ENRAGED! ⚠");
+          spawnParticles(boss.x + boss.w / 2, boss.y, "#ff4400", 20);
+        }
+        let spd = bd.spd * (boss.phase === 2 ? 1.6 : 1);
+
+        // Chase player
+        boss.dir = dist > 0 ? 1 : -1;
+        boss.vx = boss.dir * spd;
+
+        // Jump attack
+        boss.jumpTimer--;
+        if (boss.jumpTimer <= 0 && boss.onGround) {
+          boss.vy = -8;
+          boss.jumpTimer = 120 - boss.phase * 30 + Math.random() * 40;
+        }
+
+        // Slam attack when close
+        boss.slamTimer = Math.max(0, boss.slamTimer - 1);
+        boss.slamActive = boss.slamTimer > 0;
+        boss.attackCooldown = Math.max(0, boss.attackCooldown - 1);
+        if (absDist < boss.w + 30 && boss.attackCooldown <= 0) {
+          boss.slamTimer = 20;
+          boss.attackCooldown = 70 - boss.phase * 15;
+          // Wide slam hitbox
+          let slamBox = {
+            x: boss.x - 20,
+            y: boss.y + boss.h - 20,
+            w: boss.w + 40,
+            h: 30,
+          };
+          if (
+            rectHit(slamBox, {
+              x: player.x,
+              y: player.y,
+              w: player.w,
+              h: player.h,
+            })
+          ) {
+            takeDamage(bd.atk);
+          }
+          spawnParticles(boss.x + boss.w / 2, boss.y + boss.h, "#ff6600", 8);
+        }
+
+        // Ranged attack (phase 2)
+        if (boss.phase === 2 && boss.attackCooldown <= 0) {
+          let angle = Math.atan2(
+            player.y - (boss.y + boss.h / 2),
+            player.x - (boss.x + boss.w / 2),
+          );
+          shurikens.push({
+            x: boss.x + boss.w / 2,
+            y: boss.y + boss.h / 2,
+            vx: Math.cos(angle) * 4.5,
+            dir: 1,
+            life: 80,
+            fromPlayer: false,
+          });
+        }
+
+        boss.x += boss.vx;
+        boss.vy += 0.4;
+        boss.y += boss.vy;
+        resolveGround(boss);
+        boss.x = Math.max(boss.w, Math.min(levelW - boss.w * 2, boss.x));
+        boss.anim++;
+      }
+
+      function updateParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          let p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.12;
+          p.life--;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+      }
+
+      // ═══════════════════════════════════════════════
+      // RENDER
+      // ═══════════════════════════════════════════════
+      function render() {
+        ctx.clearRect(0, 0, W, H);
+        drawSky();
+        drawStars();
+        drawMoon();
+
+        let t = getTheme();
+        if (t.drawBgExtra) t.drawBgExtra();
+
+        // Fog
+        let fog = ctx.createLinearGradient(0, H - 80, 0, H - 56);
+        fog.addColorStop(0, t.fogColor);
+        fog.addColorStop(1, "transparent");
+        ctx.fillStyle = fog;
+        ctx.fillRect(0, H - 80, W, 24);
+
+        drawPlatforms();
+        drawParticles();
+
+        for (let e of enemies) drawEnemy(e);
+        drawBoss();
+
+        for (let s of shurikens) drawShuriken(s);
+
+        if (state === "play") drawNinja(player);
+
+        // Flash message
+        if (flashAlpha > 0) {
+          let a = Math.min(1, flashAlpha);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = "#ffee00";
+          ctx.font = '10px "Press Start 2P",monospace';
+          ctx.textAlign = "center";
+          ctx.shadowColor = "#ff8800";
+          ctx.shadowBlur = 12;
+          ctx.fillText(flashMsg, W / 2, H / 2 - 25);
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = 1;
+        }
+
+        // Stage name in corner
+        if (state === "play") {
+          ctx.globalAlpha = 0.6;
+          ctx.fillStyle = "#ffaa00";
+          ctx.font = '6px "Press Start 2P",monospace';
+          ctx.textAlign = "left";
+          ctx.fillText(t.name + " " + t.nameJP, 8, H - 8);
+          ctx.globalAlpha = 1;
+        }
+
+        // Scanlines
+        ctx.fillStyle = "rgba(0,0,0,0.07)";
+        for (let y = 0; y < H; y += 2) ctx.fillRect(0, y, W, 1);
+
+        // Vignette
+        let vig = ctx.createRadialGradient(
+          W / 2,
+          H / 2,
+          H * 0.28,
+          W / 2,
+          H / 2,
+          H * 0.9,
+        );
+        vig.addColorStop(0, "transparent");
+        vig.addColorStop(1, "rgba(0,0,0,0.5)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // ═══════════════════════════════════════════════
+      // MAIN LOOP
+      // ═══════════════════════════════════════════════
+      function loop() {
+        update();
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // Title animation
+      (function titleLoop() {
+        if (state === "title") {
+          drawSky();
+          drawStars();
+          drawMoon();
+          if (STAGE_THEMES[1].drawBgExtra) STAGE_THEMES[1].drawBgExtra();
+          drawPlatforms();
+          ctx.fillStyle = "rgba(0,0,0,0.07)";
+          for (let y = 0; y < H; y += 2) ctx.fillRect(0, y, W, 1);
+          frame++;
+          requestAnimationFrame(titleLoop);
+        }
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,190 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+body {
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  font-family: "Press Start 2P", monospace;
+  overflow: hidden;
+  user-select: none;
+}
+#wrap {
+  position: relative;
+  border: 3px solid #c00;
+  box-shadow:
+    0 0 40px #c00,
+    0 0 80px #600,
+    inset 0 0 20px rgba(0, 0, 0, 0.9);
+}
+canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+#hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 6px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  background: linear-gradient(rgba(0, 0, 0, 0.8), transparent);
+  pointer-events: none;
+}
+.hl,
+.hr {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hr {
+  align-items: flex-end;
+}
+.lbl {
+  font-size: 6px;
+  color: #888;
+  letter-spacing: 1px;
+}
+.val {
+  font-size: 9px;
+  color: #fff;
+}
+#hpw {
+  width: 120px;
+  height: 7px;
+  background: #300;
+  border: 1px solid #c00;
+}
+#hpb {
+  height: 100%;
+  background: linear-gradient(to right, #c00, #f50);
+  transition: width 0.1s;
+}
+#bossbar-wrap {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 6px 10px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+  pointer-events: none;
+}
+#boss-lbl {
+  font-size: 7px;
+  color: #f80;
+  letter-spacing: 2px;
+  animation: flk 1.5s infinite;
+}
+#bosshpw {
+  width: 300px;
+  height: 9px;
+  background: #300;
+  border: 1px solid #f00;
+}
+#bosshpb {
+  height: 100%;
+  background: linear-gradient(to right, #900, #f00, #f80);
+  transition: width 0.15s;
+}
+#score {
+  color: #ff0;
+}
+#lives {
+  color: #0ff;
+}
+#stage-val {
+  color: #0f0;
+}
+#ov {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+#ov h1 {
+  font-size: 18px;
+  color: #c00;
+  text-shadow:
+    0 0 20px #c00,
+    3px 3px 0 #500;
+  letter-spacing: 3px;
+  animation: flk 2.5s infinite;
+}
+#ov .sub {
+  font-size: 14px;
+  color: #f80;
+  text-shadow: 0 0 10px #f80;
+}
+#ov .info {
+  font-size: 6px;
+  color: #999;
+  line-height: 2.4;
+  text-align: center;
+}
+#ov .stageinfo {
+  font-size: 8px;
+  color: #f80;
+  text-align: center;
+}
+.btn {
+  padding: 9px 20px;
+  background: #c00;
+  color: #fff;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  border: none;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 #500;
+  letter-spacing: 1px;
+  transition: transform 0.1s;
+}
+.btn:hover {
+  background: #e00;
+  transform: translate(-1px, -1px);
+}
+.btn:active {
+  transform: translate(1px, 1px);
+}
+#hint {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 5px;
+  color: #333;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@keyframes flk {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  93% {
+    opacity: 1;
+  }
+  94% {
+    opacity: 0.2;
+  }
+  96% {
+    opacity: 1;
+  }
+  98% {
+    opacity: 0.5;
+  }
+}
